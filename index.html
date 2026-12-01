@@ -115,6 +115,7 @@ kbd{background:#10142a;border:1px solid #fff3;border-radius:6px;padding:1px 7px;
   <button data-tab="create">Создать игру</button>
   <button data-tab="settings">Настройки</button>
   <button data-tab="help">Управление</button>
+  <button id="bAcc">Сменить аккаунт</button>
   <div id="me"></div>
  </nav>
  <main id="page"></main>
@@ -133,10 +134,42 @@ kbd{background:#10142a;border:1px solid #fff3;border-radius:6px;padding:1px 7px;
 <div class="hud" id="toast" hidden></div>
 </div>
 <script>
+/* аккаунты: список общий для браузера, выбранный аккаунт свой в каждой вкладке */
+(()=>{
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let list=[];try{list=JSON.parse(ls.get('sharmir_accounts'))||[]}catch(e){}
+// прогресс, который был до появления аккаунтов, становится первым аккаунтом
+if(!list.length&&ls.get('sharmir_profile')){let n='Игрок';try{n=JSON.parse(ls.get('sharmir_profile')).name||n}catch(e){}list=[{id:'main',name:n}];ls.set('sharmir_accounts',JSON.stringify(list))}
+const prefix=id=>id==='main'?'sharmir_':'sharmir_'+id+'_';
+for(const a of list){try{const n=JSON.parse(ls.get(prefix(a.id)+'profile')).name;if(n)a.name=n}catch(e){}}
+let cur=null;try{cur=sessionStorage.getItem('sharmir_acc')}catch(e){}
+if(!list.some(a=>a.id===cur))cur=null;
+window.SM={chosen:!!cur,prefix:cur?prefix(cur):'sharmir_guest_',
+ logout(){try{sessionStorage.removeItem('sharmir_acc')}catch(e){}location.reload()}};
+if(cur)return;
+const make=(tag,text,css)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(css)e.style.cssText=css;return e};
+const back=make('div','','position:fixed;inset:0;z-index:50;background:#151a33;display:flex;overflow:auto;padding:16px');
+const box=make('div','','margin:auto;width:min(360px,100%);display:flex;flex-direction:column;gap:10px;background:#202749;border-radius:18px;padding:20px');
+const enter=id=>{try{sessionStorage.setItem('sharmir_acc',id);if(sessionStorage.getItem('sharmir_acc')!==id)throw 0}catch(e){err.textContent='Браузер не даёт сохранять данные. Открой игру в обычной вкладке.';return}location.reload()};
+const err=make('div','','color:#ff5d6c');
+box.append(make('h2','Кто играет?'));
+for(const a of list){const b=make('button',a.name);b.type='button';b.onclick=()=>enter(a.id);box.append(b)}
+const form=make('form','','display:flex;flex-direction:column;gap:8px;margin-top:8px');
+const input=make('input');input.type='text';input.maxLength=18;input.placeholder='Имя нового игрока';input.setAttribute('aria-label','Имя нового игрока');
+const ok=make('button','Создать новый аккаунт');ok.className='pri';
+form.append(input,ok);
+form.onsubmit=e=>{e.preventDefault();const name=input.value.trim().slice(0,18);if(!name){err.textContent='Напиши имя';return}
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ ls.set(prefix(id)+'profile',JSON.stringify({name,coins:30,owned:[],best:{},wins:0}));
+ ls.set('sharmir_accounts',JSON.stringify([...list,{id,name}]));enter(id)};
+box.append(form,err);back.append(box);document.getElementById('app').append(back);
+})();
+</script>
+<script>
 /* подключение игры к своему серверу */
-(()=>{if(!/^https?:$/.test(location.protocol))return;
-let secret;try{secret=localStorage.getItem('sharmir_secret')}catch(e){}
-if(!secret){secret=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('sharmir_secret',secret)}catch(e){}}
+(()=>{if(!/^https?:$/.test(location.protocol)||!SM.chosen)return;
+let secret;try{secret=localStorage.getItem(SM.prefix+'secret')}catch(e){}
+if(!secret){secret=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem(SM.prefix+'secret',secret)}catch(e){}}
 let ws,me='me',uid=null,online=false,mine={},games={},reqId=0,delay=1000;
 const others=new Map(),topics={},waiting=new Map();let onPeersFn,onConnFn,onGamesFn,ready;const welcomed=new Promise(r=>ready=r);
 const out=o=>{if(online)ws.send(JSON.stringify(o))};
@@ -163,7 +196,7 @@ connect()})();
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rand=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0];
 const hex=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255];
-const store={get(k,d){try{const v=localStorage.getItem('sharmir_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('sharmir_'+k,JSON.stringify(v))}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem(SM.prefix+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(SM.prefix+k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- матрицы ---------- */
 function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
@@ -514,7 +547,7 @@ function addCoins(n){P.coins+=n;saveP()}
 let screen='menu',tab='home';
 const cam={yaw:0,pitch:.4};
 function showMenu(t){tab=t||tab;screen='menu';$('#menu').hidden=false;$('#game').hidden=true;$('#edit').hidden=true;$('#labels').replaceChildren();tags.clear();
- document.querySelectorAll('#side button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+ document.querySelectorAll('#side button[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
  $('#menu').classList.toggle('clear',tab==='avatar');$('#app').classList.toggle('dress',tab==='avatar');
  R.sky=['#2a3270','#7f9cf0'];cv.style.background=`linear-gradient(${R.sky[0]},${R.sky[1]})`;renderPage()}
 function renderMe(){$('#me').replaceChildren(el('div',{text:P.name}),el('div',{class:'mut',text:'Монеты: '+P.coins+' · Победы: '+P.wins}),el('div',{class:'mut',text:net.status}))}
@@ -629,7 +662,8 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.sign(e.deltaY))},{p
  st.onpointerdown=e=>{id=e.pointerId;st.setPointerCapture(id);mv(e)};st.onpointermove=mv;st.onpointerup=st.onpointercancel=()=>{id=null;input.jx=input.jy=0;kn.style.transform=''};
  let em=0;document.querySelectorAll('#tbtn button').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();const a=b.dataset.t;if(a==='fire'){input.fire=true;action('fire')}else if(a==='emote')action('emote'+(em++%3));else action(a)};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>{if(b.dataset.t==='fire')input.fire=false}})}
 $('#bExit').onclick=()=>exitGame();$('#bView').onclick=e=>{cycleView();e.target.blur()};
-document.querySelectorAll('#side button').forEach(b=>b.onclick=()=>showMenu(b.dataset.tab));
+$('#bAcc').onclick=()=>SM.logout();
+document.querySelectorAll('#side button[data-tab]').forEach(b=>b.onclick=()=>showMenu(b.dataset.tab));
 /* ---------- конструктор игр ---------- */
 const myGames=()=>(store.get('games',[])||[]).map(cleanLevel).filter(Boolean);
 function saveGame(l){const a=myGames().filter(g=>g.id!==l.id);a.unshift(JSON.parse(JSON.stringify(l)));store.set('games',a.slice(0,30))}
